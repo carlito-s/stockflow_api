@@ -53,7 +53,7 @@ export const errorHandler = (
 	}
 
 	// ── Errores inesperados (500) ─────────────────────────────
-	if (env.NODE_ENV === "development") {
+	if (env.NODE_ENV !== "production") {
 		console.error("ERROR 💥", err);
 	}
 
