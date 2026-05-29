@@ -29,10 +29,13 @@ Thumbs.db
 logs/
 *.log
 npm-debug.log*
+server_*
 
 # Testing
 coverage/
 .nyc_output/
+tests/http-client.private.env.json
+tests/.http-client.private.env.json
 
 # Misc
 *.tgz

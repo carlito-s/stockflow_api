@@ -17,6 +17,9 @@
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     
+    // TypeScript 6: explicit — TS 6 defaults to types:[]
+    "types": ["node"],
+    
     // Debugging y Documentación
     "sourceMap": true,
     "declaration": true,

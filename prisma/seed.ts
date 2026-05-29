@@ -1,7 +1,13 @@
 import { PrismaClient, Role, OrderStatus } from "@prisma/client";
+import { PrismaLibSql } from "@prisma/adapter-libsql";
 import bcrypt from "bcryptjs";
+import path from "path";
 
-const prisma = new PrismaClient();
+const adapter = new PrismaLibSql({
+	url: `file:${path.resolve(process.cwd(), "prisma", "dev.db")}`,
+});
+
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
 	console.log("🌱 Iniciando seed de StockFlow API...\n");

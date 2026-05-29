@@ -1,12 +1,11 @@
-// src/routes/index.ts
 import { Router } from "express";
 import authRoutes from "./auth.routes.js";
+import productRoutes from "./product.routes.js";
+import reportRoutes from "./report.routes.js";
+import orderRoutes from "./order.routes.js"; 
 
 const router = Router();
 
-// ─────────────────────────────────────────────
-//  Ruta raíz de la API
-// ─────────────────────────────────────────────
 router.get("/", (_req, res) => {
 	res.json({
 		name: "StockFlow API",
@@ -22,12 +21,9 @@ router.get("/", (_req, res) => {
 	});
 });
 
-// ─────────────────────────────────────────────
-//  Montar módulos
-// ─────────────────────────────────────────────
 router.use("/auth", authRoutes);
-// router.use('/products', productRoutes);  // Próximo módulo
-// router.use('/orders', orderRoutes);      // Próximo módulo
-// router.use('/reports', reportRoutes);    // Próximo módulo
+router.use("/products", productRoutes);
+router.use("/orders", orderRoutes); 
+router.use("/reports", reportRoutes);
 
 export default router;

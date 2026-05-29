@@ -20,10 +20,15 @@ export const authMiddleware = (
 	}
 
 	const token = authHeader.split(" ")[1];
+	
+	if (!token) {
+		return next(new AppError("Token de autenticación inválido", 401));
+	}
 
 	try {
 		const decoded = verifyJWT(token);
-		req.user = decoded;
+		const reqWithUser = req as any;
+		reqWithUser.user = decoded;
 		next();
 	} catch (error) {
 		return next(new AppError("Token inválido o expirado", 401));

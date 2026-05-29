@@ -1,29 +1,38 @@
-// src/middlewares/validate.middleware.ts
 import type { Request, Response, NextFunction } from "express";
 import type { ZodSchema } from "zod";
 import { AppError } from "../utils/AppError.js";
 
+type ValidateSource = "body" | "query" | "params";
+
 /**
- * Middleware reutilizable que valida req.body contra un esquema Zod.
- * Si la validación falla, lanza un AppError 400 con detalles.
- * Si pasa, reemplaza req.body con los datos saneados.
+ * Middleware reutilizable para validar cualquier parte del request.
+ * Por defecto valida req.body.
  */
-export const validate = (schema: ZodSchema) => {
+export const validate = (
+	schema: ZodSchema,
+	source: ValidateSource = "body",
+) => {
 	return (req: Request, _res: Response, next: NextFunction): void => {
-		const result = schema.safeParse(req.body);
+		const data = req[source];
+		const result = schema.safeParse(data);
 
 		if (!result.success) {
-			const errorMessages = result.error.errors
+			const errorMessages = result.error.issues
 				.map((e) => `${e.path.join(".")}: ${e.message}`)
 				.join(" | ");
 
 			return next(
-				new AppError(`Datos de entrada inválidos → ${errorMessages}`, 400),
+				new AppError(`Datos inválidos en ${source} → ${errorMessages}`, 400),
 			);
 		}
 
-		// Reemplazar body con datos validados y transformados (trim, lowercase, etc.)
-		req.body = result.data;
+		// Reemplazar con datos validados y transformados
+		// Express 5 define query/params como getter-only -> Object.defineProperty funciona siempre
+		Object.defineProperty(req, source, {
+			value: result.data,
+			writable: true,
+			configurable: true,
+		});
 		next();
 	};
 };
