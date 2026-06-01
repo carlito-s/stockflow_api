@@ -6,10 +6,9 @@
 
 **API RESTful transaccional para control de inventarios, almacenes y pedidos**
 
-![Node.js](https://img.shields.io/badge/Node.js-20.x-339933?logo=node.js&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)
-![Express](https://img.shields.io/badge/Express-4.x-000000?logo=express&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-5.x-2D3748?logo=prisma&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?logo=typescript&logoColor=white)
+![Express](https://img.shields.io/badge/Express-5.x-000000?logo=express&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7.x-2D3748?logo=prisma&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
 ![JWT](https://img.shields.io/badge/Auth-JWT-000000?logo=jsonwebtokens&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
@@ -78,13 +77,14 @@ El sistema garantiza:
 | Categoría | Tecnología | Versión | Propósito |
 |-----------|------------|---------|-----------|
 | **Runtime** | Node.js | 24.x LTS | Entorno de ejecución |
-| **Framework** | Express | 4.x | Servidor HTTP |
-| **Lenguaje** | TypeScript | 5.x | Tipado estático estricto |
-| **ORM** | Prisma | 5.x | Persistencia y migraciones |
+| **Framework** | Express | 5.x | Servidor HTTP |
+| **Lenguaje** | TypeScript | 6.x | Tipado estático estricto |
+| **ORM** | Prisma | 7.x | Persistencia y migraciones |
 | **Base de Datos** | SQLite | 3.x | Motor relacional (archivo único) |
 | **Autenticación** | JWT + bcryptjs | - | Tokens y hash de contraseñas |
-| **Validación** | Zod | 3.x | Esquemas type-safe |
-| **Dev Tools** | Nodemon, ts-node | - | Hot-reload en desarrollo |
+| **Validación** | Zod | 4.x | Esquemas type-safe |
+| **Testing** | Jest + Supertest | ^29.7.0 / ^7.1.0 | Tests de integración y unitarios |
+| **Dev Tools** | Nodemon, tsx | - | Hot-reload en desarrollo |
 | **Variables Env** | dotenv | - | Gestión de configuración |
 
 ---
@@ -140,21 +140,27 @@ El proyecto sigue una **Arquitectura en Capas (Layered Architecture)** con separ
 stockflow-api/
 ├── prisma/
 │   ├── schema.prisma          # Modelo relacional
+│   ├── prisma.config.ts       # Configuración datasource (Prisma 7)
 │   ├── migrations/            # Historial de migraciones
 │   ├── seed.ts                # Datos iniciales
 │   └── dev.db                 # Base de datos SQLite
 │
+├── prisma.config.ts           # Prisma 7 config raíz
+│
 ├── src/
 │   ├── app.ts                 # Configuración Express
 │   ├── server.ts              # Bootstrap
+│   ├── __tests__/             # Tests automatizados
+│   │   ├── integration/
+│   │   ├── unit/
+│   │   └── utils/
 │   ├── config/                # Configuraciones globales
 │   ├── middlewares/           # Auth, RBAC, validación, errores
 │   ├── routes/                # Definición de endpoints
 │   ├── controllers/           # Capa de presentación
 │   ├── services/              # Lógica de negocio
 │   ├── validators/            # Esquemas Zod
-│   ├── utils/                 # Helpers (AppError, jwt, hash)
-│   └── types/                 # Definiciones TypeScript
+│   └── utils/                 # Helpers (AppError, jwt, hash)
 │
 ├── docs/                      # Documentación del proyecto
 │   ├── REQUIREMENTS.md
@@ -162,14 +168,12 @@ stockflow-api/
 │   ├── DATABASE.md
 │   └── API_REFERENCE.md
 │
-├── tests/
-│   └── api.http               # Colección de pruebas HTTP
-│
 ├── .env                       # Variables de entorno (no versionado)
 ├── .env.example               # Plantilla
 ├── .gitignore
 ├── package.json
 ├── tsconfig.json
+├── nodemon.json
 └── README.md
 ```
 
@@ -254,12 +258,15 @@ BCRYPT_SALT_ROUNDS=10
 | `npm run dev` | Inicia servidor en modo desarrollo con hot-reload (nodemon) |
 | `npm run build` | Compila TypeScript a JavaScript (`dist/`) |
 | `npm start` | Ejecuta la versión compilada (producción) |
+| `npm run typecheck` | Verifica tipos sin compilar |
+| `npm test` | Ejecuta tests con Jest |
+| `npm run test:watch` | Ejecuta tests en modo watch |
+| `npm run test:coverage` | Ejecuta tests con reporte de cobertura |
 | `npm run db:generate` | Genera el cliente de Prisma |
 | `npm run db:migrate` | Ejecuta migraciones pendientes |
-| `npm run db:seed` | Siembra datos iniciales de prueba |
+| `npm run db:seed` | Siembra datos iniciales de prueba (vía `tsx`) |
 | `npm run db:reset` | Reinicia BD (borra + migra + siembra) |
 | `npm run db:studio` | Abre la UI web de Prisma Studio |
-| `npm run typecheck` | Verifica tipos sin compilar |
 
 ---
 
@@ -274,12 +281,21 @@ BCRYPT_SALT_ROUNDS=10
 | `POST` | `/api/auth/register` | Registrar nuevo usuario |
 | `POST` | `/api/auth/login` | Login y obtención de JWT |
 
+### 🔓 Rutas Públicas Adicionales
+
+| Método | Endpoint | Descripción |
+|--------|----------|-------------|
+| `GET` | `/health` | Health check del servidor |
+| `GET` | `/api` | Información de la API (versión, endpoints) |
+
 ### 🔐 Rutas Protegidas (Requieren JWT)
 
 | Método | Endpoint | Descripción | RBAC |
 |--------|----------|-------------|------|
-| `GET` | `/api/products` | Listar productos (filtro por `?categoryId=`) | Todos |
+| `GET` | `/api/products` | Listar productos (filtro por `?categoryId=`, `?search=`) | Todos |
+| `GET` | `/api/products/:id` | Obtener producto por ID | Todos |
 | `POST` | `/api/orders` | Crear pedido (transaccional) | ADMIN + OPERATOR |
+| `GET` | `/api/orders` | Listar pedidos (filtro por `?status=`) | ADMIN + OPERATOR |
 | `GET` | `/api/orders/:id` | Detalle de pedido con productos | ADMIN + OPERATOR |
 | `PATCH` | `/api/orders/:id/status` | Cambiar estado (y reintegrar stock si CANCELLED) | ADMIN + OPERATOR |
 
@@ -378,7 +394,7 @@ curl -X GET http://localhost:3000/api/reports/low-stock \
   -H "Authorization: Bearer <TU_TOKEN_ADMIN>"
 ```
 
-> 📂 También encontrarás una colección completa en [`tests/api.http`](tests/api.http) compatible con la extensión **REST Client** de VSCode.
+> 📂 También encontrarás una guía de pruebas automatizadas en [`src/__tests__/README.md`](src/__tests__/README.md).
 
 ---
 

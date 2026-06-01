@@ -98,18 +98,25 @@ StockFlow API implementa una **Arquitectura en Capas (Layered Architecture)** co
 stockflow-api/
 ├── prisma/
 │   ├── schema.prisma          # Definición del modelo relacional
+│   ├── prisma.config.ts       # Configuración del datasource (Prisma 7)
 │   ├── migrations/            # Historial de migraciones
 │   ├── seed.ts                # Datos iniciales de prueba
 │   └── dev.db                 # Archivo SQLite (generado)
+│
+├── prisma.config.ts           # Prisma 7 config raíz (schema path, migrations)
 │
 ├── src/
 │   ├── app.ts                 # Configuración de Express
 │   ├── server.ts              # Punto de entrada (bootstrap)
 │   │
+│   ├── __tests__/
+│   │   ├── integration/       # Tests de integración (Supertest)
+│   │   ├── unit/              # Tests unitarios (Jest)
+│   │   └── utils/             # Helpers de testing
+│   │
 │   ├── config/
 │   │   ├── env.ts             # Variables de entorno tipadas
-│   │   ├── prisma.ts          # Singleton del PrismaClient
-│   │   └── constants.ts       # Constantes globales
+│   │   └── prisma.ts          # Singleton del PrismaClient + adapter-libsql
 │   │
 │   ├── middlewares/
 │   │   ├── auth.middleware.ts       # Verifica JWT
@@ -119,7 +126,7 @@ stockflow-api/
 │   │   └── notFound.middleware.ts   # 404 handler
 │   │
 │   ├── routes/
-│   │   ├── index.ts                 # Agregador de rutas
+│   │   ├── index.ts                 # Agregador de rutas + GET /api
 │   │   ├── auth.routes.ts           # /api/auth/*
 │   │   ├── product.routes.ts        # /api/products/*
 │   │   ├── order.routes.ts          # /api/orders/*
@@ -148,13 +155,7 @@ stockflow-api/
 │   │   └── jwt.ts                   # sign / verify
 │   │
 │   └── types/
-│       ├── express.d.ts             # Extensión de Request con user
-│       ├── user.types.ts
-│       ├── product.types.ts
-│       └── order.types.ts
-│
-├── tests/                            
-│   └── orders.http                   # Pruebas HTTP con VSCode
+│       └── express.d.ts             # Extensión de Request con user
 │
 ├── .env                              # Variables de entorno
 ├── .env.example                      # Plantilla de variables
@@ -176,20 +177,35 @@ Centraliza todas las dependencias externas y configuraciones globales.
 | Archivo | Responsabilidad |
 |---------|-----------------|
 | `env.ts` | Valida y tipa `process.env` con Zod. Lanza error al inicio si faltan variables críticas. |
-| `prisma.ts` | Expone una **única instancia** (singleton) de `PrismaClient` para evitar saturar conexiones. |
-| `constants.ts` | Roles (`ADMIN`, `OPERATOR`), estados de pedido, mensajes de error reutilizables. |
+| `prisma.ts` | Expone una **única instancia** (singleton) de `PrismaClient` con `@prisma/adapter-libsql` para evitar saturar conexiones. |
 
-**Patrón Singleton en Prisma:**
+**Patrón Singleton en Prisma (Prisma 7 + adapter-libsql):**
 ```typescript
 // src/config/prisma.ts
 import { PrismaClient } from '@prisma/client';
+import { PrismaLibSql } from '@prisma/adapter-libsql';
+import { env } from './env.js';
+import path from 'path';
 
-const prisma = new PrismaClient({
-  log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+const adapter = new PrismaLibSql({
+  url: `file:${path.resolve(process.cwd(), 'prisma', 'dev.db')}`,
 });
+
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined;
+};
+
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    adapter,
+    log: env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+  });
 
 export default prisma;
 ```
+
+> 💡 **Prisma 7 Config:** La URL de conexión se define en `prisma.config.ts` (raíz) y `prisma/prisma.config.ts` usando `defineConfig` de `@prisma/config`. El `schema.prisma` ya no contiene `url = env(...)` — esto simplifica el esquema y centraliza la configuración.
 
 ### 4.2 Capa de Rutas (`routes/`)
 
@@ -462,11 +478,23 @@ export const roleGuard = (allowedRoles: Role[]) => {
 
 ### 7.4 Middleware de Validación (Zod)
 
+Acepta un segundo parámetro opcional `source` que indica qué parte del request validar:
+
+| `source` | Parte validada | Uso típico |
+|----------|---------------|------------|
+| `"body"` (default) | `req.body` | POST / PUT / PATCH |
+| `"query"` | `req.query` | Filtros en GET |
+| `"params"` | `req.params` | Parámetros de ruta |
+
 ```typescript
 // src/middlewares/validate.middleware.ts
-export const validate = (schema: ZodSchema) => {
+export const validate = (
+  schema: ZodSchema,
+  source: ValidateSource = "body",
+) => {
   return (req: Request, res: Response, next: NextFunction) => {
-    const result = schema.safeParse(req.body);
+    const data = req[source];
+    const result = schema.safeParse(data);
     if (!result.success) {
       return next(new AppError(
         `Validación fallida: ${result.error.errors.map(e => e.message).join(', ')}`,
@@ -477,6 +505,9 @@ export const validate = (schema: ZodSchema) => {
     next();
   };
 };
+
+// Ejemplo de uso con query params:
+// validate(productQuerySchema, "query")
 ```
 
 ---
@@ -632,11 +663,15 @@ export const errorHandler = (
     "dev": "nodemon",
     "build": "tsc",
     "start": "node dist/server.js",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "prisma:seed": "ts-node prisma/seed.ts",
-    "prisma:studio": "prisma studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:reset": "prisma migrate reset",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio"
   }
 }
 ```

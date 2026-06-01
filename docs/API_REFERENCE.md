@@ -8,10 +8,14 @@
 ## 📑 Tabla de Contenidos
 
 1. [Convenciones Globales](#1-convenciones-globales)
+   - [Información de la API](#13-información-de-la-api)
+   - [Health Check](#14-health-check)
 2. [Módulo 1: Autenticación (Auth)](#2-módulo-1-autenticación-auth)
 3. [Módulo 2: Gestión de Inventario (Products)](#3-módulo-2-gestión-de-inventario-products)
+   - [Obtener Producto por ID](#32-obtener-producto-por-id)
 4. [Módulo 3: Reportes (Reports)](#4-módulo-3-reportes-reports)
 5. [Módulo 4: Pedidos y Despachos (Orders)](#5-módulo-4-pedidos-y-despachos-orders)
+   - [Listar Pedidos](#52-listar-pedidos)
 6. [Matriz de Códigos de Error](#6-matriz-de-códigos-de-error)
 
 ---
@@ -38,6 +42,49 @@ Authorization: Bearer <TU_TOKEN_JWT>
 {
   "status": "fail",  // o "error" para 500
   "message": "Descripción del error"
+}
+```
+
+---
+
+### 1.3 Información de la API
+
+Retorna metadatos del servicio y enlaces a los módulos disponibles.
+
+- **Método:** `GET`
+- **Path:** `/api`
+- **Auth:** ❌ No requerida
+
+**Respuesta (200 OK):**
+```json
+{
+  "name": "StockFlow API",
+  "version": "1.0.0",
+  "description": "Sistema de Gestión de Logística y Despacho",
+  "endpoints": {
+    "health": "/health",
+    "auth": "/api/auth",
+    "products": "/api/products",
+    "orders": "/api/orders",
+    "reports": "/api/reports"
+  }
+}
+```
+
+### 1.4 Health Check
+
+Verifica que el servidor esté operativo.
+
+- **Método:** `GET`
+- **Path:** `/health`
+- **Auth:** ❌ No requerida
+
+**Respuesta (200 OK):**
+```json
+{
+  "status": "OK",
+  "message": "StockFlow API is running",
+  "timestamp": "2026-05-31T20:00:00.000Z"
 }
 ```
 
@@ -125,6 +172,7 @@ Obtiene el catálogo de productos con soporte para filtros.
 | Parámetro | Tipo | Descripción |
 |-----------|------|-------------|
 | `categoryId` | UUID | Filtrar por categoría específica. |
+| `search` | string | Filtrar por nombre o SKU (búsqueda textual). |
 
 **Ejemplo Request:**
 `GET /api/products?categoryId=uuid-cat-1`
@@ -151,7 +199,43 @@ Obtiene el catálogo de productos con soporte para filtros.
 
 ---
 
-### 3.2 Crear Producto
+### 3.2 Obtener Producto por ID
+Retorna un producto específico con su categoría.
+
+- **Método:** `GET`
+- **Path:** `/api/products/:id`
+- **Auth:** ✅ Requerida
+- **RBAC:** `ADMIN` y `OPERATOR`
+
+**Path Params:**
+| Parámetro | Tipo | Descripción |
+|-----------|------|-------------|
+| `id` | UUID | ID del producto. |
+
+**Respuesta (200 OK):**
+```json
+{
+  "status": "success",
+  "data": {
+    "product": {
+      "id": "uuid-prod-1",
+      "name": "Laptop HP 15\"",
+      "sku": "LAPTOP-HP-15",
+      "stock": 25,
+      "minStock": 5,
+      "price": 1200.00,
+      "category": { "id": "uuid-cat-1", "name": "Electrónica" }
+    }
+  }
+}
+```
+
+**Respuestas de Error:**
+- `404 Not Found`: Producto no existe.
+
+---
+
+### 3.3 Crear Producto
 Añade un nuevo producto al inventario.
 
 - **Método:** `POST`
@@ -179,7 +263,7 @@ Añade un nuevo producto al inventario.
 
 ---
 
-### 3.3 Actualizar Producto
+### 3.4 Actualizar Producto
 Modifica los datos de un producto existente.
 
 - **Método:** `PUT`
@@ -206,7 +290,7 @@ Modifica los datos de un producto existente.
 
 ---
 
-### 3.4 Eliminar Producto
+### 3.5 Eliminar Producto
 Elimina un producto del catálogo.
 
 - **Método:** `DELETE`
@@ -306,7 +390,50 @@ Registra un nuevo pedido, valida stock y lo descuenta atómicamente.
 
 ---
 
-### 5.2 Obtener Detalle de Pedido
+### 5.2 Listar Pedidos
+Obtiene todos los pedidos con opción de filtrar por estado.
+
+- **Método:** `GET`
+- **Path:** `/api/orders`
+- **Auth:** ✅ Requerida
+- **RBAC:** `ADMIN` y `OPERATOR`
+
+**Query Params (Opcionales):**
+| Parámetro | Tipo | Descripción |
+|-----------|------|-------------|
+| `status` | enum | Filtrar por estado: `PENDING`, `DISPATCHED`, `CANCELLED`. |
+
+**Ejemplo Request:**
+`GET /api/orders?status=PENDING`
+
+**Respuesta (200 OK):**
+```json
+{
+  "status": "success",
+  "data": {
+    "orders": [
+      {
+        "id": "uuid-order-1",
+        "operatorId": "uuid-user-2",
+        "status": "PENDING",
+        "createdAt": "2026-05-28T14:30:00Z",
+        "items": [
+          {
+            "id": "uuid-item-1",
+            "productId": "uuid-prod-1",
+            "quantity": 2,
+            "priceAtOrder": 1200.00
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+---
+
+### 5.3 Obtener Detalle de Pedido
 Recupera un pedido específico con sus líneas de detalle y productos.
 
 - **Método:** `GET`
@@ -319,7 +446,7 @@ Recupera un pedido específico con sus líneas de detalle y productos.
 
 ---
 
-### 5.3 Actualizar Estado de Pedido (⚠️ Transaccional si CANCELLED)
+### 5.4 Actualizar Estado de Pedido (⚠️ Transaccional si CANCELLED)
 Cambia el estado del pedido. Si pasa a `CANCELLED`, reintegra el stock.
 
 - **Método:** `PATCH`

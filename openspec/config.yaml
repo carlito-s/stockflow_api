@@ -1,0 +1,38 @@
+# openspec/config.yaml
+schema: spec-driven
+
+context: |
+  Tech stack: Node.js 24.x + Express 5.x + TypeScript 6.x + Prisma 7.x + SQLite
+  Architecture: Layered (Routes -> Controllers -> Services -> Prisma)
+  Auth: JWT (jsonwebtoken) + bcryptjs
+  Validation: Zod 4.x
+  Testing: Jest + Supertest integration and unit tests
+  Package manager: npm (bun.lock present but package-lock.json absent)
+  Dev server: nodemon + tsx (hot-reload)
+  Strict typing: tsconfig strict: true, noUncheckedIndexedAccess: true
+
+rules:
+  proposal:
+    - Include rollback plan for risky changes
+    - Define scope boundaries (in/out)
+  specs:
+    - Use Given/When/Then for scenarios
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY)
+  design:
+    - Include sequence diagrams for complex flows
+    - Document architecture decisions with rationale
+  tasks:
+    - Group by phase, use hierarchical numbering
+    - Keep tasks completable in one session
+  apply:
+    - Follow existing code patterns (kebab-case files, camelCase fns)
+    - Use catchAsync wrapper for async controllers
+    - Delegate all business logic to services (no prisma in controllers)
+    tdd: false
+    test_command: ""
+  verify:
+    test_command: ""
+    build_command: npm run build
+    coverage_threshold: 0
+  archive:
+    - Warn before merging destructive deltas

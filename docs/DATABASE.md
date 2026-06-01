@@ -1,6 +1,6 @@
 # StockFlow API - Documento de Base de Datos (DBD)
  
-**ORM:** Prisma 5.x  
+**ORM:** Prisma 7.x  
 **Motor:** SQLite 3 (archivo `prisma/dev.db`)  
 **Estrategia:** Schema-First con migraciones versionadas  
 
@@ -137,8 +137,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")   // file:./dev.db
+  provider = "sqlite"   // URL moved to prisma.config.ts
 }
 
 // ============================================================
@@ -395,12 +394,18 @@ npx prisma migrate reset
 ```json
 {
   "scripts": {
+    "dev": "nodemon",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
-    "db:seed": "ts-node prisma/seed.ts",
-    "db:studio": "prisma studio",
-    "db:generate": "prisma generate",
-    "db:deploy": "prisma migrate deploy"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio"
   }
 }
 ```
@@ -582,7 +587,7 @@ main()
 ```json
 {
   "prisma": {
-    "seed": "ts-node prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts"
   }
 }
 ```
@@ -602,24 +607,21 @@ const user = await prisma.user.findUnique({
 
 ### 9.2 Productos con Bajo Stock (RF-010)
 
+Prisma no soporta comparación directa entre columnas en `where`. La implementación actual usa filtro en memoria a través del servicio:
+
 ```typescript
-const lowStockProducts = await prisma.product.findMany({
-  where: {
-    stock: { lte: prisma.product.fields.minStock },  // ❌ No válido en Prisma
-  },
-});
+// src/services/product.service.ts
+async getLowStock() {
+  const allProducts = await prisma.product.findMany({
+    include: { category: true },
+  });
+  const lowStock = allProducts.filter((p) => p.stock <= p.minStock);
+  return { count: lowStock.length, products: lowStock };
+}
 ```
 
-**Solución correcta** (comparación entre columnas requiere `$queryRaw` o filtro post-carga):
-
+**Alternativa con raw query** (recomendada para volúmenes mayores):
 ```typescript
-// Opción A: Filtro en memoria (aceptable para volúmenes pequeños)
-const allProducts = await prisma.product.findMany({
-  include: { category: true },
-});
-const lowStock = allProducts.filter(p => p.stock <= p.minStock);
-
-// Opción B: Raw query (justificado por limitación de Prisma)
 const lowStock = await prisma.$queryRaw`
   SELECT p.*, c.name as category_name
   FROM products p
@@ -627,6 +629,8 @@ const lowStock = await prisma.$queryRaw`
   WHERE p.stock <= p.min_stock
 `;
 ```
+
+> ⚠️ El filtro en memoria es aceptable para el volumen actual del proyecto (~50 productos). Para escalar a miles de registros, migrar a la raw query.
 
 ### 9.3 ⭐ Creación Transaccional de Pedido (RF-013 → RF-018)
 
